@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#4d6b2f">
+<link rel="icon" href="icon-192.png">
+<title>آجیل خشکبار ابولی</title>
+<style>
+:root{--bg:#f3f5ee;--card:#fff;--fg:#24291f;--muted:#646b5b;--line:#d5dac9;--accent:#4d6b2f;--on:#fff;--bad:#a83a32}
+@media (prefers-color-scheme:dark){:root{--bg:#171a13;--card:#20241b;--fg:#ecefe4;--muted:#a3aa96;--line:#373d2e;--accent:#a9c77f;--on:#17200c;--bad:#f08b80;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.8 Vazirmatn,Tahoma,sans-serif}
+main{max-width:460px;margin:auto;padding:16px}
+h1{font-size:21px;margin:0 0 8px}h2{font-size:17px;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+label{display:block;font-size:14px;color:var(--muted);margin-bottom:8px}
+input,textarea{box-sizing:border-box;width:100%;padding:9px 10px;font:inherit;font-size:18px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+button{font:inherit;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:8px;padding:8px 10px}
+button.main{width:100%;background:var(--accent);color:var(--on);border:0;font-weight:700}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.grid button{padding:5px 0}
+.grid button.has{border-bottom:3px solid var(--accent)}
+.grid button.sel{background:var(--accent);color:var(--on)}
+.item{border-bottom:1px solid var(--line);padding:6px 0}
+.bad{color:var(--bad)}.muted{color:var(--muted);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+#warn{background:var(--bad);color:var(--bg);padding:10px;border-radius:8px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>🥜 آجیل خشکبار ابولی</h1>
+<section id="top" class="row"></section>
+<div id="warn" hidden>⚠️ حافظه کار نمی‌کند و اطلاعات ذخیره نمی‌شود. فایل را با مرورگر دیگری باز کنید.</div>
+
+<section>
+<div class="row"><button id="prev">ماه قبل</button><strong id="month"></strong><button id="next">ماه بعد</button></div>
+<div class="grid" id="cal"></div>
+<div class="row" style="margin-top:8px"><strong id="day"></strong><button id="today">امروز</button></div>
+</section>
+
+<section>
+<h2>ثبت فروش</h2>
+<div id="chips" class="chips"></div>
+<label>نام جنس<input id="name" list="names" placeholder="مثلاً گردو"></label><datalist id="names"></datalist>
+<label>قیمت خرید هر کیلو (تومان)<input id="buy" class="money" inputmode="numeric"></label>
+<label>قیمت فروش هر کیلو (تومان)<input id="sell" class="money" inputmode="numeric"></label>
+<label>مبلغی که فروختی (تومان)<input id="amt" class="money" inputmode="numeric"></label>
+<p id="preview"></p>
+<button class="main" id="add">ثبت فروش</button>
+</section>
+
+<section>
+<h2>خرج روز</h2>
+<label>بابت<input id="ename" placeholder="کرایه، پلاستیک و …"></label>
+<label>مبلغ (تومان)<input id="eamt" class="money" inputmode="numeric"></label>
+<button class="main" id="addExp">ثبت خرج</button>
+</section>
+
+<section><h2>حساب این روز</h2><div id="list"></div><div id="dsum"></div></section>
+<section><h2>جمع این ماه</h2><div id="msum"></div></section>
+
+<section>
+<h2>پشتیبان‌گیری</h2>
+<p class="muted">هر چند روز یک‌بار فایل پشتیبان بگیرید. با پاک شدن مرورگر یا خراب شدن گوشی، اطلاعات از بین می‌رود.</p>
+<button id="backup">گرفتن پشتیبان</button>
+<label style="margin-top:8px">برگرداندن از فایل پشتیبان<input type="file" id="restore"></label>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const FA='۰۱۲۳۴۵۶۷۸۹',AR='٠١٢٣٤٥٦٧٨٩';
+const digits=s=>String(s).replace(/[۰-۹]/g,d=>FA.indexOf(d)).replace(/[٠-٩]/g,d=>AR.indexOf(d)).replace(/[^0-9]/g,'');
+const num=id=>Number(digits($(id).value))||0;
+const fa=(n,d=0)=>n.toLocaleString('fa-IR',{maximumFractionDigits:d});
+const money=n=>(n<0?'منفی ':'')+fa(Math.abs(n))+' تومان';
+const KEY='ajil-daftar-v1';
+let data=[],storageOK=true;
+try{data=JSON.parse(localStorage.getItem(KEY))||[];localStorage.setItem(KEY,JSON.stringify(data))}
+catch(e){storageOK=false;$('warn').hidden=false}
+
+// dates: stored as yyyy-mm-dd, shown in the Persian calendar
+const at=(y,m,d)=>new Date(y,m,d,12);
+const iso=t=>t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
+const add=(t,n)=>at(t.getFullYear(),t.getMonth(),t.getDate()+n);
+const partsFmt=new Intl.DateTimeFormat('en-US-u-ca-persian',{year:'numeric',month:'numeric',day:'numeric'});
+function jal(t){const o={};partsFmt.formatToParts(t).forEach(p=>o[p.type]=parseInt(p.value));return{y:o.year,m:o.month,d:o.day}}
+const monthName=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{month:'long',year:'numeric'});
+const dayName=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const now=()=>{const n=new Date();return at(n.getFullYear(),n.getMonth(),n.getDate())};
+let sel=now();
+
+function monthDays(t){
+  const first=add(t,1-jal(t).d),m=jal(first).m,out=[];
+  for(let x=first;jal(x).m===m;x=add(x,1))out.push(x);
+  return out;
+}
+function save(next){
+  try{localStorage.setItem(KEY,JSON.stringify(next))}catch(e){$('warn').hidden=false;alert('ذخیره نشد!');return false}
+  data=next;draw();return true;
+}
+const profitOf=(amt,buy,sell)=>Math.round(amt*(sell-buy)/sell);
+function totals(rows){
+  let sales=0,profit=0,exp=0,kg=0;
+  rows.forEach(r=>{if(r.type==='exp')exp+=r.amt;else{sales+=r.amt;profit+=profitOf(r.amt,r.buy,r.sell);kg+=r.amt/r.sell}});
+  return{sales,profit,exp,kg,net:profit-exp};
+}
+function summary(el,rows){
+  const t=totals(rows);el.textContent='';
+  [['کل فروش',money(t.sales)],['سود فروش',money(t.profit)],['خرج',money(t.exp)],['سود خالص',money(t.net)]].forEach(([a,b],i)=>{
+    const d=document.createElement('div');d.className='row';
+    const x=document.createElement('span'),y=document.createElement('strong');x.textContent=a;y.textContent=b;
+    if(i===3&&t.net<0)y.className='bad';
+    d.append(x,y);el.append(d);
+  });
+}
+function draw(){
+  const days=monthDays(sel),used=new Set(data.map(r=>r.date));
+  $('month').textContent=monthName.format(sel);
+  $('day').textContent=dayName.format(sel);
+  const cal=$('cal');cal.textContent='';
+  ['ش','ی','د','س','چ','پ','ج'].forEach(w=>{const s=document.createElement('span');s.textContent=w;cal.append(s)});
+  for(let i=0;i<(days[0].getDay()+1)%7;i++)cal.append(document.createElement('span'));
+  days.forEach((t,i)=>{
+    const b=document.createElement('button');b.textContent=fa(i+1);
+    b.className=(iso(t)===iso(sel)?'sel ':'')+(used.has(iso(t))?'has':'');
+    b.onclick=()=>{sel=t;draw()};cal.append(b);
+  });
+  const rows=data.filter(r=>r.date===iso(sel)),list=$('list');list.textContent='';
+  rows.forEach(r=>{
+    const d=document.createElement('div');d.className='item row';
+    const s=document.createElement('span'),b=document.createElement('button');
+    s.textContent=r.type==='exp'?`خرج ${r.name}: ${money(r.amt)}`:`${r.name}: ${fa(r.amt/r.sell,3)} کیلو، فروش ${money(r.amt)}، سود ${money(profitOf(r.amt,r.buy,r.sell))}`;
+    b.textContent='حذف';b.onclick=()=>{if(confirm('این ردیف حذف شود؟'))save(data.filter(x=>x!==r))};
+    d.append(s,b);list.append(d);
+  });
+  if(!rows.length)list.textContent='برای این روز چیزی ثبت نشده است.';
+  summary($('dsum'),rows);
+  const td=totals(data.filter(r=>r.date===iso(now())));
+  const top=$('top');top.textContent='';
+  [['فروش امروز',td.sales],['سود خالص امروز',td.net]].forEach(([a,v])=>{const d=document.createElement('div'),x=document.createElement('div'),y=document.createElement('strong');x.className='muted';x.textContent=a;y.textContent=money(v);if(v<0)y.className='bad';d.append(x,y);top.append(d)});
+  const inMonth=new Set(days.map(iso));
+  summary($('msum'),data.filter(r=>inMonth.has(r.date)));
+  const names=$('names');names.textContent='';
+  const chips=$('chips');chips.textContent='';
+  [...new Set(data.filter(r=>r.type!=='exp').map(r=>r.name))].forEach(n=>{const o=document.createElement('option');o.value=n;names.append(o);const c=document.createElement('button');c.textContent=n;c.onclick=()=>pick(n);chips.append(c)});
+}
+function preview(){
+  const a=num('amt'),b=num('buy'),s=num('sell');
+  $('preview').textContent=a&&b&&s?`وزن: ${fa(a/s,3)} کیلو — سود: ${money(profitOf(a,b,s))}`:'';
+}
+document.querySelectorAll('.money').forEach(i=>i.addEventListener('input',()=>{const v=digits(i.value);i.value=v?fa(Number(v)):'';preview()}));
+function pick(name){
+  const last=[...data].reverse().find(r=>r.type!=='exp'&&r.name===name);
+  $('name').value=name;
+  if(last){$('buy').value=fa(last.buy);$('sell').value=fa(last.sell);preview()}
+}
+$('name').addEventListener('change',()=>pick($('name').value.trim()));
+$('add').onclick=()=>{
+  const name=$('name').value.trim(),amt=num('amt'),buy=num('buy'),sell=num('sell');
+  if(!name||!amt||!buy||!sell)return alert('نام جنس، دو قیمت و مبلغ فروش را کامل وارد کنید.');
+  if(save([...data,{date:iso(sel),name,amt,buy,sell}])){$('amt').value='';preview()}
+};
+$('addExp').onclick=()=>{
+  const amt=num('eamt'),name=$('ename').value.trim()||'متفرقه';
+  if(!amt)return alert('مبلغ خرج را وارد کنید.');
+  if(save([...data,{type:'exp',date:iso(sel),name,amt}])){$('eamt').value='';$('ename').value=''}
+};
+$('prev').onclick=()=>{sel=add(monthDays(sel)[0],-1);sel=monthDays(sel)[0];draw()};
+$('next').onclick=()=>{const d=monthDays(sel);sel=add(d[d.length-1],1);draw()};
+$('today').onclick=()=>{sel=now();draw()};
+$('backup').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  a.download='ajil-backup-'+iso(now())+'.json';document.body.append(a);a.click();a.remove();
+};
+const valid=r=>r&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&typeof r.name==='string'&&r.amt>0&&(r.type==='exp'||(r.buy>0&&r.sell>0));
+$('restore').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    try{const x=JSON.parse(rd.result);if(!Array.isArray(x)||!x.every(valid))throw 0;
+      if(confirm('اطلاعات فعلی با فایل پشتیبان جایگزین شود؟')&&save(x))alert('برگردانده شد.');
+    }catch(err){alert('این فایل پشتیبان درست نیست.')}
+    e.target.value='';
+  };
+  rd.readAsText(f);
+};
+draw();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();</script>
+</body>
+</html>
